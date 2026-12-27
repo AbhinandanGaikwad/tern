@@ -136,6 +136,11 @@ enum Report {
 /// The answer to a query: these states and kinds, as the protocol lists them.
 const ANSWER: &str = "\x1b]7501;?\x1b\\";
 
+/// Windows' console drops such a sequence when it is typed, but passes on the keys that would type it.
+fn answer() -> String {
+    if cfg!(windows) { ANSWER.chars().map(|c| format!("\x1b[0;0;{};1;0;1_", c as u32)).collect() } else { ANSWER.into() }
+}
+
 /// Finds reports in a terminal's output, also when one is split between two reads.
 struct Scanner {
     wanted: Wanted,
@@ -254,7 +259,7 @@ impl Read for ReportingPty {
         self.scanner.feed(&buf[..n], |report| match report {
             // Sent before the engine sees these bytes, so before it answers anything asked after
             // this: a program takes an answer to its next question (`CSI c`) as a no to this one.
-            Report::Query => self.listener.send_event(Event::PtyWrite(ANSWER.into())),
+            Report::Query => self.listener.send_event(Event::PtyWrite(answer())),
             Report::Status(status) => self.news.put(status),
             Report::Folder(folder) => self.prompt.shown(folder),
         });

@@ -450,6 +450,11 @@ Scope rule: few features. A new feature has to serve one of the four above.
     - **The program in front.** Windows has no foreground group for a terminal. The prompt also says that the shell waits,
       so while it does Tern looks at nothing; after a Return it finds what the shell started in the list of processes.
       cmd prints its prompt before each line of a batch file too, so there the list always decides.
+    - **Git's bash** starts programs from copies of itself, and may leave one without its parent. So its copies are looked
+      past, and a program with no parent counts when Windows says the same process runs its console and the shell's.
+    - **An agent's status.** Windows' console drops the answer to an agent's question (OSC 7501), so it is sent as the keys
+      that would type it. Windows still answers the agent's next question first, and Claude Code takes that as a no: its dot
+      needs the newer console of Windows Terminal (`conpty.dll`, MIT) next to `Tern.exe`, which isn't shipped yet.
     - **The keys.** Ctrl with a letter belongs to the shell, so ⌘ becomes Ctrl+Shift, as in Windows Terminal, and ⌥⌘
       becomes Ctrl+Alt. Where two would be the same, the one Windows Terminal or VS Code has too keeps it. Windows gives
       AltGr as Ctrl+Alt, so a key that types a character, such as { on a German keyboard, types it and is no shortcut.

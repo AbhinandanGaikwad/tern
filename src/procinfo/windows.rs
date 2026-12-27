@@ -24,6 +24,9 @@ const FRESH: Duration = Duration::from_millis(250);
 /// The most of another process's memory read at once, so a broken size can't ask for gigabytes.
 const MOST: usize = 1024 * 1024;
 
+/// `ProcessConsoleHostProcess`, which windows-sys has no name for.
+const CONSOLE_HOST: i32 = 49;
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Process {
     pub pid: u32,
@@ -43,17 +46,34 @@ pub fn started_by(pid: u32, since: Option<Instant>) -> Vec<Process> {
         None => list.insert((now, Arc::new(processes()))).1.clone(),
     };
     drop(list);
-    below(pid, &all, draws_windows)
+    below(pid, &adopted(pid, &all, console), draws_windows)
 }
 
-/// The program in front among `all`, then what it runs. A batch file counts as the program it runs, and a program with
-/// `windows` of its own doesn't: the shell goes on without it.
+/// Git's bash may leave a program without its parent: one in the shell's console is taken as started by the shell.
+fn adopted(shell: u32, all: &[Process], console: impl Fn(u32) -> Option<usize>) -> Vec<Process> {
+    let ours = console(shell);
+    let left = |p: &Process| p.pid != shell && all.iter().all(|other| other.pid != p.parent) && ours.is_some() && console(p.pid) == ours;
+    all.iter().map(|p| Process { parent: if left(p) { shell } else { p.parent }, ..p.clone() }).collect()
+}
+
+/// The process that runs the console a program is in.
+fn console(pid: u32) -> Option<usize> {
+    let process = open(pid, PROCESS_QUERY_LIMITED_INFORMATION)?;
+    let mut host = 0usize;
+    let size = size_of::<usize>() as u32;
+    // SAFETY: `host` is the number this asks to fill in, and `size` its size.
+    let status = unsafe { NtQueryInformationProcess(process.as_raw_handle(), CONSOLE_HOST, (&raw mut host).cast(), size, std::ptr::null_mut()) };
+    // The lowest bits say something else.
+    Some(host & !3).filter(|host| status >= 0 && *host != 0)
+}
+
+/// The program in front among `all`, then what it runs, past batch files, bash's copies of itself and programs with `windows`.
 fn below(shell: u32, all: &[Process], windows: impl Fn(u32) -> bool) -> Vec<Process> {
     // Windows lists the latest last.
     let children = |pid: u32| all.iter().rev().filter(move |p| p.parent == pid && p.pid != pid && p.name != "conhost");
     let Some(mut first) = children(shell).find(|p| !windows(p.pid)) else { return vec![] };
     for _ in 0..4 {
-        match children(first.pid).next().filter(|_| first.name.eq_ignore_ascii_case("cmd")) {
+        match children(first.pid).next().filter(|_| ["cmd", "bash"].iter().any(|shell| first.name.eq_ignore_ascii_case(shell))) {
             Some(next) => first = next,
             None => break,
         }
@@ -299,10 +319,20 @@ mod tests {
         assert!(names(5, &all).is_empty());
         let batch = [process(1, 0, "pwsh"), process(2, 1, "cmd"), process(3, 2, "claude"), process(4, 3, "rg")];
         assert_eq!(names(1, &batch), ["claude", "rg"], "a batch file is what it runs");
+        let bash = [process(1, 0, "bash"), process(2, 1, "bash"), process(3, 2, "bash"), process(4, 3, "node")];
+        assert_eq!(names(1, &bash), ["node"], "Git's bash starts a program from a copy of itself");
         let left_open = [process(1, 0, "pwsh"), process(3, 1, "node"), process(7, 1, "notepad")];
         assert_eq!(names(1, &left_open), ["node"], "one with a window of its own isn't in the terminal");
         let round = [process(1, 2, "a"), process(2, 1, "b")];
         assert_eq!(names(1, &round), ["b", "a"], "a number used again ends too");
+    }
+
+    #[test]
+    fn finds_a_program_whose_parent_is_gone() {
+        let all = [process(1, 0, "bash"), process(2, 1, "bash"), process(3, 99, "node"), process(4, 98, "other")];
+        let found = adopted(1, &all, |pid| Some(if pid == 4 { 20 } else { 10 }));
+        assert_eq!(names(1, &found), ["node"], "the one in the same console");
+        assert!(adopted(1, &all, |_| None) == all, "no console says nothing");
     }
 
     #[test]

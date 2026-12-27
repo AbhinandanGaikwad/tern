@@ -170,7 +170,7 @@ mod tests {
 
     #[test]
     fn a_shell_says_its_folder_and_what_it_runs() {
-        let dir = std::env::temp_dir().join(format!("tern shell-{}", std::process::id()));
+        let dir = crate::paths::temp().join(format!("tern shell-{}", std::process::id()));
         std::fs::create_dir_all(dir.join("src")).unwrap();
         let size = GridSize { cols: 100, rows: 30, cell_w: 8., cell_h: 16. };
         let Spawned { session, mut events, .. } = Session::spawn(&dir, size, None).unwrap();

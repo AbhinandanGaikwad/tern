@@ -143,10 +143,8 @@ mod tests {
         let to = now();
         std::thread::sleep(Duration::from_millis(20));
         std::fs::write(folder.join("after.txt"), "changed after").unwrap();
-        // Windows' own spelling of a real path (\\?\C:\…) is nobody else's.
-        let folder = if cfg!(windows) { folder.to_path_buf() } else { folder.canonicalize().unwrap() };
-        let name = |edit: Edit| format!("{} {:?}", paths::slashed(edit.path.strip_prefix(&folder).unwrap()), edit.kind);
-        let mut names: Vec<String> = Files::of(folder.clone()).changed(command, from, to).into_iter().map(name).collect();
+        let name = |edit: Edit| format!("{} {:?}", paths::slashed(edit.path.strip_prefix(folder).unwrap()), edit.kind);
+        let mut names: Vec<String> = Files::of(folder.to_path_buf()).changed(command, from, to).into_iter().map(name).collect();
         names.sort();
         names
     }
@@ -172,7 +170,7 @@ mod tests {
 
     #[test]
     fn files_touched_while_a_command_ran() {
-        let folder = std::env::temp_dir().join(format!("tern-touched-{}", std::process::id()));
+        let folder = paths::temp().join(format!("tern-touched-{}", std::process::id()));
         let git = |args: &[&str]| {
             assert!(
                 Command::new("git").arg("-C").arg(&folder).args(["-c", "user.name=t", "-c", "user.email=t@t"]).args(args).output().unwrap().status.success()

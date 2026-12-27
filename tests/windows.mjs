@@ -84,7 +84,7 @@ async function shellWorks(shell) {
   const t = await launch(setup(shell), shell);
   const term = (s) => s.terminals[0];
   try {
-    let s = await t.waitFor((s) => term(s).branch === 'main' && /[>$]\s*$/.test(term(s).screen.trimEnd()));
+    let s = await t.waitFor((s) => term(s).branch === 'main' && !term(s).process && /[>$]\s*$/.test(term(s).screen.trimEnd()));
     check(same(term(s).cwd, demo) && term(s).branch === 'main', `${shell}: starts in its folder, on its branch (${term(s).cwd}, ${term(s).branch})`);
     check(!term(s).process, `${shell}: at its prompt nothing runs (${term(s).process})`);
     check(!term(s).screen.includes('9;9'), `${shell}: what the prompt says to Tern isn't shown`);
@@ -98,7 +98,8 @@ async function shellWorks(shell) {
     const answers = path.join(work, `answers-${shell}`);
     // Bash takes a backslash as it is only between single quotes, cmd knows no others than double ones.
     const quote = shell === 'bash' ? "'" : '"';
-    await t.type(`node ${[path.join(root, 'tests', 'fixtures', 'agent.mjs'), pipe, answers].map((arg) => quote + arg + quote).join(' ')}\r`);
+    // Git's bash has an alias that starts node in winpty, which keeps its status to itself.
+    await t.type(`${shell === 'bash' ? 'command ' : ''}node ${[path.join(root, 'tests', 'fixtures', 'agent.mjs'), pipe, answers].map((arg) => quote + arg + quote).join(' ')}\r`);
     const agent = await until(() => dial(pipe));
     check(!!agent, `${shell}: a program starts`);
     if (agent) {

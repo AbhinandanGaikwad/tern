@@ -179,6 +179,13 @@ fn quoted(path: &str) -> String {
     }
 }
 
+/// The temporary folder by its full name: Windows may shorten it, as in `C:\Users\RUNNER~1`, but git and shells don't.
+#[cfg(test)]
+pub fn temp() -> PathBuf {
+    let full = std::env::temp_dir().canonicalize().unwrap();
+    full.to_str().and_then(|path| path.strip_prefix(r"\\?\")).map(PathBuf::from).unwrap_or(full)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
